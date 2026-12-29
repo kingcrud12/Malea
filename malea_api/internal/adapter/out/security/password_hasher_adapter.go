@@ -23,6 +23,6 @@ func Hash(password string) (string, error) {
 	return string(passwordHashed), nil
 }
 
-func Match(rawPassword string, hashedPassword string) bool {
-	return bcrypt.CompareHashAndPassword([]byte(rawPassword), []byte(hashedPassword)) == nil
+func Match(hashedPassword string, rawPassword string) bool {
+	return bcrypt.CompareHashAndPassword([]byte(hashedPassword), []byte(rawPassword)) == nil
 }
