@@ -7,10 +7,14 @@ import (
 	"github.com/stretchr/testify/assert"
 )
 
+var ValidEmail = "dodoks@gmail.com"
+
 var InvalidEmail = "dodoks"
 
-func TestEmailInvalid(t *testing.T) {
-	is_email_valid := validators.IsEmailValid(InvalidEmail)
+func TestEmailValid(t *testing.T) {
+	assert.True(t, validators.IsEmailValid(ValidEmail))
+}
 
-	assert.False(t, is_email_valid)
+func TestEmailInvalid(t *testing.T) {
+	assert.False(t, validators.IsEmailValid(InvalidEmail))
 }
