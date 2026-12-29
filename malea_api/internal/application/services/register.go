@@ -9,10 +9,10 @@ import (
 )
 
 type RegisterService struct {
-	PasswordHasher out.PasswordHasher
+	PasswordHasher out.IPasswordHasher
 }
 
-func NewRegisterService(passwordHasher out.PasswordHasher) *RegisterService {
+func NewRegisterService(passwordHasher out.IPasswordHasher) *RegisterService {
 	return &RegisterService{PasswordHasher: passwordHasher}
 }
 
