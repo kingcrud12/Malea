@@ -33,14 +33,23 @@ voir la section *Configuration et Sécurité* du README de `malea_app`.
 
 ### API
 
+L'API lit son port dans la variable d'environnement `PORT`, servie par un Vault local.
+Voir [Vault en local](#vault-en-local-api) ci-dessous pour la mise en place, puis :
+
 ```bash
 cd malea_api
+export PORT=$(vault kv get -field=PORT secret/malea)
 go run ./cmd
 ```
 
 ## Secrets
 
-Aucune clé n'est versionnée. Les fichiers suivants sont ignorés par git et doivent être
+Aucune clé n'est versionnée.
+
+Côté **API**, les valeurs sont servies par un Vault local et ne touchent jamais le
+disque : voir [Vault en local](#vault-en-local-api).
+
+Côté **application mobile**, les fichiers suivants sont ignorés par git et doivent être
 créés localement :
 
 - `malea_app/lib/config/secrets.dart` — clés Google Places et Firebase, clé de
@@ -54,6 +63,84 @@ créés localement :
 
 Demandez-les à un mainteneur plutôt que de les régénérer : les clés Firebase sont liées
 au projet existant.
+
+## Vault en local (API)
+
+L'API ne lit aucun fichier de configuration : elle attend ses valeurs dans
+l'environnement. En local, celles-ci proviennent d'un serveur
+[HashiCorp Vault](https://developer.hashicorp.com/vault) lancé en conteneur.
+
+Prérequis : Docker, et la CLI Vault (`brew install hashicorp/tap/vault`).
+
+### 1. Lancer le serveur
+
+```bash
+docker run --rm -d --name vault-dev \
+  -p 8200:8200 \
+  -e VAULT_DEV_ROOT_TOKEN_ID=dev-root-token \
+  --cap-add=IPC_LOCK \
+  hashicorp/vault:2.2.3
+```
+
+Le mode `-dev` s'initialise et se descelle seul, et monte un moteur KV v2 sur
+`secret/`. Choisissez la valeur de `VAULT_DEV_ROOT_TOKEN_ID` librement : c'est le
+jeton d'accès de ce serveur éphémère.
+
+> ⚠️ Mode développement : stockage **en mémoire**, HTTP sans TLS, jeton root fixe.
+> Réservé à la machine locale, jamais exposé ni déployé. Les secrets sont perdus
+> à chaque `docker stop` — l'étape 3 est à rejouer après chaque redémarrage.
+
+### 2. Pointer la CLI vers le serveur
+
+```bash
+export VAULT_ADDR=http://127.0.0.1:8200
+export VAULT_TOKEN=dev-root-token   # la valeur choisie à l'étape 1
+vault status                        # attendu : Sealed  false
+```
+
+`VAULT_ADDR` est indispensable : la CLI utilise `https://` par défaut et échouerait
+sur `server gave HTTP response to HTTPS client`. N'utilisez pas le
+`http://0.0.0.0:8200` suggéré par les logs du conteneur — `0.0.0.0` est une adresse
+d'écoute, pas de destination.
+
+Ces `export` ne valent que dans le terminal courant.
+
+### 3. Écrire le secret
+
+```bash
+vault kv put secret/malea PORT=8082
+vault kv get secret/malea            # vérification
+```
+
+`vault kv put` **remplace** l'intégralité du secret. Pour ajouter une clé sans
+effacer les autres, utilisez `vault kv patch secret/malea MONGO_URI=...`.
+
+### 4. Lancer l'API
+
+```bash
+cd malea_api
+export PORT=$(vault kv get -field=PORT secret/malea)
+go run ./cmd
+```
+
+L'API écoute alors sur `http://localhost:8082`.
+
+Le `export` est ce qui rend la variable héritable par le processus Go : sans lui,
+elle resterait interne au shell et `os.Getenv("PORT")` renverrait une chaîne vide.
+L'application elle-même ignore l'existence de Vault — elle lit son environnement,
+ce qui permet d'alimenter la production par tout autre moyen.
+
+### Dépannage
+
+| Symptôme | Cause | Correctif |
+| --- | --- | --- |
+| `zsh: command not found: vault` | CLI absente, ou cache de chemins de zsh | `brew install hashicorp/tap/vault` puis `hash -r` |
+| `server gave HTTP response to HTTPS client` | `VAULT_ADDR` non défini | Refaire l'export de l'étape 2 |
+| `permission denied` | `VAULT_TOKEN` non défini ou erroné | Vérifier qu'il correspond à l'étape 1 |
+| `connection refused` | Conteneur arrêté | `docker ps --filter name=vault-dev`, relancer l'étape 1 |
+| `No value found at secret/malea` | Secrets perdus au redémarrage | Rejouer l'étape 3 |
+
+Fiche détaillée, champ par champ : [`docs/vault-dev.md`](docs/vault-dev.md).
 
 ## Web et conformité
 
