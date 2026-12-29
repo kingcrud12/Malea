@@ -33,21 +33,47 @@ voir la section *Configuration et Sécurité* du README de `malea_app`.
 
 ### API
 
-L'API lit son port dans la variable d'environnement `PORT`, servie par un Vault local.
-Voir [Vault en local](#vault-en-local-api) ci-dessous pour la mise en place, puis :
+```bash
+docker compose up --build -d
+```
+
+C'est tout : l'API répond sur <http://localhost:8081>.
+
+```bash
+curl http://localhost:8081
+# {"message":"server is up"}
+```
+
+Le port d'écoute est fourni par [`docker-compose.yml`](docker-compose.yml) (`PORT=8082`
+dans le conteneur, publié sur `127.0.0.1:8081`). **Utilisez 8081 depuis la machine** :
+8082 n'existe qu'à l'intérieur du conteneur.
+
+| Commande | Effet |
+| --- | --- |
+| `docker compose up --build -d` | Construit l'image et démarre en arrière-plan |
+| `docker compose logs -f` | Suit les logs |
+| `docker compose down` | Arrête et supprime le conteneur |
+
+#### Sans Docker
+
+Le code lit `os.Getenv("PORT")` et n'a aucune dépendance à Docker ni à Vault :
 
 ```bash
 cd malea_api
-export PORT=$(vault kv get -field=PORT secret/malea)
-go run ./cmd
+PORT=8082 go run ./cmd
 ```
+
+Sans `PORT`, Gin écoute sur un port aléatoire au lieu d'échouer — pensez à la définir.
+Pour servir cette valeur depuis un Vault local, voir [Vault en local](#vault-en-local-api).
 
 ## Secrets
 
 Aucune clé n'est versionnée.
 
-Côté **API**, les valeurs sont servies par un Vault local et ne touchent jamais le
-disque : voir [Vault en local](#vault-en-local-api).
+Côté **API**, aucune valeur sensible n'est requise pour démarrer : le port vient de
+[`docker-compose.yml`](docker-compose.yml). Pour les secrets à venir (URI MongoDB, clé
+JWT), un Vault local sert les valeurs sans qu'elles touchent le disque :
+voir [Vault en local](#vault-en-local-api).
 
 Côté **application mobile**, les fichiers suivants sont ignorés par git et doivent être
 créés localement :

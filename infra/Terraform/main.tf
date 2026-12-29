@@ -31,11 +31,11 @@ resource "aws_security_group" "malea_api" {
   description = "Acces SSH au serveur Malea API"
 
   ingress {
-    description = "SSH depuis mon IP"
+    description = "SSH ouvert (runners GitHub Actions, IP variables)"
     from_port   = 22
     to_port     = 22
     protocol    = "tcp"
-    cidr_blocks = ["${var.mon_ip}/32"]
+    cidr_blocks = ["0.0.0.0/0"]
   }
 
   egress {
@@ -63,6 +63,29 @@ resource "aws_instance" "malea_api" {
   instance_type          = var.type_instance
   key_name               = aws_key_pair.malea.key_name
   vpc_security_group_ids = [aws_security_group.malea_api.id]
+
+  user_data_replace_on_change = false
+  user_data                   = <<-EOT
+    #cloud-config
+    package_update: true
+    packages:
+      - fail2ban
+    write_files:
+      - path: /etc/ssh/sshd_config.d/99-durcissement.conf
+        content: |
+          PasswordAuthentication no
+          PermitRootLogin no
+          KbdInteractiveAuthentication no
+      - path: /etc/fail2ban/jail.d/sshd.local
+        content: |
+          [sshd]
+          enabled = true
+          maxretry = 5
+          bantime = 1h
+    runcmd:
+      - systemctl restart ssh
+      - systemctl enable --now fail2ban
+  EOT
 
   tags = {
     Name = "malea-api"
