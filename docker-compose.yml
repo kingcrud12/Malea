@@ -1,0 +1,11 @@
+services:
+  malea_api:
+    build:
+      context: ./malea_api
+      dockerfile: Dockerfile
+    image: malea-api:1
+    container_name: malea-api
+    environment:
+      - PORT=8082
+    ports:
+      - "127.0.0.1:8081:8082"
