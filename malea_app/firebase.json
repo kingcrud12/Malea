@@ -1,0 +1,36 @@
+{
+  "firestore": {
+    "rules": "firestore.rules"
+  },
+  "storage": {
+    "rules": "storage.rules"
+  },
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "malea-a98ee",
+          "appId": "1:517488691307:android:f53fd3ebc29ff90d08492e",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "malea-a98ee",
+          "configurations": {
+            "android": "1:517488691307:android:f53fd3ebc29ff90d08492e",
+            "ios": "1:517488691307:ios:cb4cf225da35b15408492e"
+          }
+        }
+      },
+      "ios": {
+        "default": {
+          "projectId": "malea-a98ee",
+          "appId": "1:517488691307:ios:cb4cf225da35b15408492e",
+          "uploadDebugSymbols": false,
+          "fileOutput": "ios/Runner/GoogleService-Info.plist"
+        }
+      }
+    }
+  }
+}
