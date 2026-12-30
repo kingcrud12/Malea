@@ -1,0 +1,49 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: malea-api
+  namespace: malea
+spec:
+  replicas: {{ malea_replicas }}
+  selector:
+    matchLabels:
+      app: malea-api
+  template:
+    metadata:
+      labels:
+        app: malea-api
+    spec:
+      imagePullSecrets:
+        - name: ghcr
+      containers:
+        - name: malea-api
+          image: {{ malea_image_repo }}:{{ malea_image_tag }}
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8082
+          env:
+            - name: PORT
+              value: "8082"
+          readinessProbe:
+            tcpSocket:
+              port: 8082
+            initialDelaySeconds: 2
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: malea-api
+  namespace: malea
+spec:
+  type: ClusterIP
+  selector:
+    app: malea-api
+  ports:
+    - port: 80
+      targetPort: 8082

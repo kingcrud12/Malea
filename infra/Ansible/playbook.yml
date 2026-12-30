@@ -1,0 +1,95 @@
+- name: Installer k3s et deployer malea-api
+  hosts: k3s_server
+  become: true
+
+  vars:
+    ghcr_username: kingcrud12
+    malea_image_repo: ghcr.io/kingcrud12/malea-api
+    malea_image_tag: latest
+    malea_replicas: 2
+    manifest_dir: /etc/malea
+
+  pre_tasks:
+    - name: Verifier que le token GHCR est fourni
+      ansible.builtin.assert:
+        that:
+          - ghcr_token | default('') | length > 0
+        fail_msg: >-
+          Variable ghcr_token manquante. Lancer avec :
+          ansible-playbook -i inventory.yml playbook.yml -e ghcr_token=$GHCR_TOKEN
+        quiet: true
+      delegate_to: localhost
+      become: false
+      run_once: true
+
+  tasks:
+    - name: Attendre que l'instance accepte SSH
+      ansible.builtin.wait_for_connection:
+        timeout: 300
+
+    - name: Installer k3s (serveur mono-noeud)
+      ansible.builtin.shell:
+        cmd: curl -sfL https://get.k3s.io | sh -s - --write-kubeconfig-mode 644
+        creates: /usr/local/bin/k3s
+
+    - name: Attendre que l'API Kubernetes reponde
+      ansible.builtin.command: k3s kubectl get --raw /readyz
+      register: readyz
+      retries: 30
+      delay: 5
+      until: readyz.rc == 0
+      changed_when: false
+
+    - name: Creer le dossier des manifests
+      ansible.builtin.file:
+        path: "{{ manifest_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Creer le namespace
+      ansible.builtin.command: k3s kubectl create namespace malea
+      register: ns
+      changed_when: ns.rc == 0
+      failed_when: ns.rc != 0 and 'already exists' not in ns.stderr
+
+    - name: Creer le secret de pull GHCR
+      ansible.builtin.command: >
+        k3s kubectl create secret docker-registry ghcr
+        --namespace malea
+        --docker-server=ghcr.io
+        --docker-username={{ ghcr_username }}
+        --docker-password={{ ghcr_token }}
+        --dry-run=client -o yaml
+      register: pull_secret
+      changed_when: false
+      no_log: true
+
+    - name: Appliquer le secret de pull
+      ansible.builtin.command: k3s kubectl apply -f -
+      args:
+        stdin: "{{ pull_secret.stdout }}"
+      register: apply_secret
+      changed_when: "'unchanged' not in apply_secret.stdout"
+      no_log: true
+
+    - name: Deposer les manifests
+      ansible.builtin.template:
+        src: k8s/malea-api.yml.j2
+        dest: "{{ manifest_dir }}/malea-api.yml"
+        mode: "0644"
+      register: manifests
+
+    - name: Appliquer les manifests
+      ansible.builtin.command: k3s kubectl apply -f {{ manifest_dir }}/malea-api.yml
+      when: manifests.changed
+
+    - name: Forcer le redeploiement si le tag n'a pas change
+      ansible.builtin.command: >
+        k3s kubectl rollout restart deployment/malea-api -n malea
+      when: not manifests.changed and force_redeploy | default(false) | bool
+
+    - name: Attendre que les pods soient prets
+      ansible.builtin.command: >
+        k3s kubectl rollout status deployment/malea-api
+        -n malea --timeout=180s
+      changed_when: false
