@@ -71,10 +71,16 @@ jobs:
               run: pipx install --include-deps ansible-core
 
             - name: Preparer la cle SSH
+              env:
+                SSH_KEY: ${{ secrets.SSH_PRIVATE_KEY }}
+                HOST: ${{ secrets.MALEA_IP }}
               run: |
-                install -m 700 -d ~/.ssh
-                install -m 600 /dev/stdin ~/.ssh/deploy_key <<< "${{ secrets.SSH_PRIVATE_KEY }}"
-                ssh-keyscan -H "${{ secrets.MALEA_IP }}" >> ~/.ssh/known_hosts 2>/dev/null
+                mkdir -p ~/.ssh
+                chmod 700 ~/.ssh
+                printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+                chmod 600 ~/.ssh/deploy_key
+                ssh-keygen -y -f ~/.ssh/deploy_key > /dev/null
+                ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
 
             - name: Lancer le playbook
               working-directory: infra/Ansible
