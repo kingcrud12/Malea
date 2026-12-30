@@ -100,13 +100,25 @@ jobs:
                 fi
                 echo "Cle SSH valide"
                 ssh-keygen -l -f ~/.ssh/deploy_key
-                ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
+                for i in 1 2 3; do
+                  if ssh-keyscan -T 10 -H "$HOST" >> ~/.ssh/known_hosts; then
+                    echo "Cle d'hote recuperee"
+                    break
+                  fi
+                  echo "ssh-keyscan tentative $i echouee"
+                  sleep 5
+                done
+                if ! grep -q . ~/.ssh/known_hosts 2>/dev/null; then
+                  echo "known_hosts vide : Ansible utilisera accept-new"
+                fi
 
             - name: Lancer le playbook
               working-directory: infra/Ansible
               env:
                 MALEA_IP: ${{ secrets.MALEA_IP }}
                 MALEA_SSH_KEY: ~/.ssh/deploy_key
+                ANSIBLE_HOST_KEY_CHECKING: "True"
+                ANSIBLE_SSH_ARGS: "-o StrictHostKeyChecking=accept-new -o ControlMaster=auto -o ControlPersist=60s"
               run: |
                 ansible-playbook -i inventory.yml playbook.yml \
                   -e ghcr_token='${{ secrets.GHCR_PULL_TOKEN }}' \
