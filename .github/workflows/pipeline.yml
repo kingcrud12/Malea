@@ -79,7 +79,27 @@ jobs:
                 chmod 700 ~/.ssh
                 printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
                 chmod 600 ~/.ssh/deploy_key
-                ssh-keygen -y -f ~/.ssh/deploy_key > /dev/null
+                echo "Lignes dans la cle : $(wc -l < ~/.ssh/deploy_key)"
+                if ! ssh-keygen -y -f ~/.ssh/deploy_key > /dev/null 2>&1; then
+                  echo "Cle sur une seule ligne, reconstruction du format PEM..."
+                  python3 - <<'PY'
+                import re, pathlib
+                p = pathlib.Path.home() / ".ssh" / "deploy_key"
+                raw = p.read_text().strip()
+                m = re.match(r"(-----BEGIN [A-Z ]+-----)\s*(.*?)\s*(-----END [A-Z ]+-----)$", raw, re.S)
+                if not m:
+                    raise SystemExit("Format de cle non reconnu")
+                head, body, tail = m.groups()
+                body = re.sub(r"\s+", "", body)
+                lines = [body[i:i+70] for i in range(0, len(body), 70)]
+                p.write_text(head + "\n" + "\n".join(lines) + "\n" + tail + "\n")
+                print("Cle reconstruite sur", len(lines) + 2, "lignes")
+                PY
+                  chmod 600 ~/.ssh/deploy_key
+                  ssh-keygen -y -f ~/.ssh/deploy_key > /dev/null
+                fi
+                echo "Cle SSH valide"
+                ssh-keygen -l -f ~/.ssh/deploy_key
                 ssh-keyscan -H "$HOST" >> ~/.ssh/known_hosts 2>/dev/null
 
             - name: Lancer le playbook
